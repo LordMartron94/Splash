@@ -87,7 +87,7 @@ func SPLASH_Rendering_TerminalPaletteBuilderCreate(colorAmount int) *SPLASH_Rend
 SPLASH_Rendering_TerminalRenderer buffers terminal output as a growable string.
 
 [Context]
-Create with `SPLASH_Rendering_TerminalRendererCreate`, append with `SPLASH_Rendering_TerminalRendererBufferContent` / `SPLASH_Rendering_TerminalRendererBufferColoredContent`, then `SPLASH_Rendering_TerminalRendererRender` to take the full string and clear the internal buffer. Use `SPLASH_Rendering_TerminalRendererReset` to discard buffered content without producing a string.
+Create with `SPLASH_Rendering_TerminalRendererCreate`, configure optional indentation with `SPLASH_Rendering_TerminalRendererSetIndentWidth` and `SPLASH_Rendering_TerminalRendererIndent` / `SPLASH_Rendering_TerminalRendererDedent`, append with `SPLASH_Rendering_TerminalRendererBufferContent` / `SPLASH_Rendering_TerminalRendererBufferColoredContent`, use line boundaries with `SPLASH_Rendering_TerminalRendererBufferLineBreak` when building multi-line output, then `SPLASH_Rendering_TerminalRendererRender` to take the full string and clear the internal buffer. Use `SPLASH_Rendering_TerminalRendererReset` to discard buffered content without producing a string.
 
 [Thread Safety]
 Not safe for concurrent use without external locking.
@@ -113,18 +113,51 @@ func SPLASH_Rendering_TerminalRendererCreate(colorMode SPLASH_Rendering_Terminal
 	return internal.TerminalRendererCreate(colorMode, palette)
 }
 
+/*
+SPLASH_Rendering_TerminalRendererSetIndentWidth sets how many space characters one indentation level contributes.
+
+[Context]
+Emitted indentation is `indentLevel * indentWidth` spaces whenever a new line is started (after `SPLASH_Rendering_TerminalRendererBufferLineBreak` or at the very first buffered output). The default width is zero until set.
+
+[Side Effects]
+Mutates `renderer`'s indentation configuration.
+*/
 func SPLASH_Rendering_TerminalRendererSetIndentWidth(renderer *SPLASH_Rendering_TerminalRenderer, indentWidth int) {
 	internal.TerminalRendererSetIndentWidth(renderer, indentWidth)
 }
 
+/*
+SPLASH_Rendering_TerminalRendererIndent increases the indentation nesting depth by one.
+
+[Side Effects]
+Mutates `renderer`'s indent level only; does not write to the buffer.
+*/
 func SPLASH_Rendering_TerminalRendererIndent(renderer *SPLASH_Rendering_TerminalRenderer) {
 	internal.TerminalRendererIndent(renderer)
 }
 
+/*
+SPLASH_Rendering_TerminalRendererDedent decreases the indentation nesting depth by one.
+
+[Context]
+If the level is already zero, this is a no-op so the depth never becomes negative.
+
+[Side Effects]
+Mutates `renderer`'s indent level when above zero.
+*/
 func SPLASH_Rendering_TerminalRendererDedent(renderer *SPLASH_Rendering_TerminalRenderer) {
 	internal.TerminalRendererDedent(renderer)
 }
 
+/*
+SPLASH_Rendering_TerminalRendererBufferLineBreak appends a newline and marks the next buffered text as starting a new line.
+
+[Context]
+After a line break, the next `SPLASH_Rendering_TerminalRendererBufferContent` or `SPLASH_Rendering_TerminalRendererBufferColoredContent` prefixes `indentLevel * indentWidth` spaces before its payload. Chaining multiple `BufferContent` calls without an intervening line break keeps later fragments on the same logical line without repeating the indent prefix.
+
+[Side Effects]
+Mutates `renderer`'s internal buffer and line-start state.
+*/
 func SPLASH_Rendering_TerminalRendererBufferLineBreak(renderer *SPLASH_Rendering_TerminalRenderer) {
 	internal.TerminalRendererBufferLineBreak(renderer)
 }
@@ -145,6 +178,8 @@ SPLASH_Rendering_TerminalRendererBufferColoredContent appends `content` prefixed
 [Context]
 Under `SPLASH_Rendering_TerminalColorModeNone`, no open or reset bytes are written; the effect is the same as `SPLASH_Rendering_TerminalRendererBufferContent` for the text body.
 
+Line-start indentation, when pending, is applied before the palette open sequence so colored lines still align visually with plain lines at the same depth.
+
 [Panics]
 Panics when `colorKey` is outside `[0, colorAmount)` for this renderer's palette, or when the internal color mode is invalid.
 
@@ -158,8 +193,11 @@ func SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer *SPLASH_Rend
 /*
 SPLASH_Rendering_TerminalRendererReset clears buffered content without returning it.
 
+[Context]
+Indent depth, indent width, and the “pending line start” flag are preserved; only accumulated string data is discarded.
+
 [Side Effects]
-Mutates `renderer`'s internal buffer.
+Mutates `renderer`'s internal buffer only.
 */
 func SPLASH_Rendering_TerminalRendererReset(renderer *SPLASH_Rendering_TerminalRenderer) {
 	internal.TerminalRendererReset(renderer)
@@ -170,6 +208,9 @@ SPLASH_Rendering_TerminalRendererRender returns the concatenation of all buffere
 
 [Returns]
 Returns the full rendered string. The next buffer operation starts from empty.
+
+[Context]
+Indentation depth, width, and line-start state are preserved across render; only the accumulated output string is taken and cleared.
 
 [Side Effects]
 Resets `renderer`'s internal buffer after copying its previous contents into the result.
