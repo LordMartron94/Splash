@@ -17,6 +17,7 @@ func init() {
 				runBasicRenderScenario(execCtx),
 				runComplexRenderScenario(execCtx),
 				runInterleavedRenderScenario(execCtx),
+				runPanicBoundaryScenario(execCtx),
 			}
 		},
 		"SPLASH", "Terminal",
@@ -243,6 +244,43 @@ func runInterleavedRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext
 			return scenarioOutput{
 				renderedContent: rendered,
 			}, nil
+		},
+	)
+
+	return shield.SHIELD_Testing_OperationRunScenario(
+		scenario,
+		execCtx,
+		standardRunCfg,
+	)
+}
+
+func runPanicBoundaryScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shield.SHIELD_Testing_ScenarioRunResult {
+	type scenarioInput struct {
+		invalidIntent int
+	}
+	type scenarioOutput struct{}
+
+	scenario := shield.SHIELD_Testing_ScenarioCreate(
+		"scenario_terminal_panic_boundary",
+		"validates that passing an out-of-bounds color intent triggers a controlled panic",
+		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_must_panic_out_of_bounds",
+				scenarioInput{
+					invalidIntent: intentCount + 5,
+				},
+				shield.SHIELD_Testing_GuardPolicyMustPanic[scenarioOutput](),
+			),
+		},
+		func(input scenarioInput) (output scenarioOutput, error error) {
+			paletteBuilder := splash.SPLASH_Rendering_TerminalPaletteBuilderCreate(intentCount)
+			palette := paletteBuilder.Build()
+
+			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(splash.SPLASH_Rendering_TerminalColorModeAnsi16, palette)
+
+			splash.SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer, "this should never render", input.invalidIntent)
+
+			return scenarioOutput{}, nil
 		},
 	)
 
