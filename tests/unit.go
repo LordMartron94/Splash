@@ -16,6 +16,7 @@ func init() {
 			return []shield.SHIELD_Testing_ScenarioRunResult{
 				runBasicRenderScenario(execCtx),
 				runComplexRenderScenario(execCtx),
+				runInterleavedRenderScenario(execCtx),
 			}
 		},
 		"SPLASH", "Terminal",
@@ -95,6 +96,7 @@ func runBasicRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shie
 
 const (
 	intentCritical = iota
+	intentMuted
 	intentCount
 )
 
@@ -161,6 +163,81 @@ func runComplexRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) sh
 
 			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(input.colorMode, palette)
 			splash.SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer, input.testContent, intentCritical)
+			rendered := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
+
+			return scenarioOutput{
+				renderedContent: rendered,
+			}, nil
+		},
+	)
+
+	return shield.SHIELD_Testing_OperationRunScenario(
+		scenario,
+		execCtx,
+		standardRunCfg,
+	)
+}
+
+func runInterleavedRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shield.SHIELD_Testing_ScenarioRunResult {
+	type scenarioInput struct {
+		colorMode splash.SPLASH_Rendering_TerminalColorMode
+	}
+	type scenarioOutput struct {
+		renderedContent string
+	}
+
+	scenario := shield.SHIELD_Testing_ScenarioCreate(
+		"scenario_interleaved_render",
+		"validates that multiple colored and uncolored buffer calls interleave without bleeding escape sequences",
+		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_interleaved_ansi16",
+				scenarioInput{
+					colorMode: splash.SPLASH_Rendering_TerminalColorModeAnsi16,
+				},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.renderedContent == expected.renderedContent
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.renderedContent)
+					},
+					scenarioOutput{
+						// Expected: [Red][FAIL][Reset] connection lost [Gray](500ms)[Reset]
+						renderedContent: "\033[31m[FAIL]\033[0m connection lost \033[90m(500ms)\033[0m",
+					},
+				),
+			),
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_interleaved_colorless",
+				scenarioInput{
+					colorMode: splash.SPLASH_Rendering_TerminalColorModeNone,
+				},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.renderedContent == expected.renderedContent
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.renderedContent)
+					},
+					scenarioOutput{
+						renderedContent: "[FAIL] connection lost (500ms)",
+					},
+				),
+			),
+		},
+		func(input scenarioInput) (output scenarioOutput, error error) {
+			paletteBuilder := splash.SPLASH_Rendering_TerminalPaletteBuilderCreate(intentCount)
+			paletteBuilder.Register(intentCritical, "\033[31m", "\033[38;2;231;76;60m") // Red
+			paletteBuilder.Register(intentMuted, "\033[90m", "\033[38;2;127;140;141m")  // Gray
+			palette := paletteBuilder.Build()
+
+			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(input.colorMode, palette)
+
+			splash.SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer, "[FAIL]", intentCritical)
+			splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, " connection lost ")
+			splash.SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer, "(500ms)", intentMuted)
+
 			rendered := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
 
 			return scenarioOutput{
