@@ -18,6 +18,7 @@ func init() {
 				runComplexRenderScenario(execCtx),
 				runInterleavedRenderScenario(execCtx),
 				runPanicBoundaryScenario(execCtx),
+				runColorFactoryScenario(execCtx),
 			}
 		},
 		"SPLASH", "Terminal",
@@ -281,6 +282,67 @@ func runPanicBoundaryScenario(execCtx shield.SHIELD_Testing_ExecutionContext) sh
 			splash.SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer, "this should never render", input.invalidIntent)
 
 			return scenarioOutput{}, nil
+		},
+	)
+
+	return shield.SHIELD_Testing_OperationRunScenario(
+		scenario,
+		execCtx,
+		standardRunCfg,
+	)
+}
+
+func runColorFactoryScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shield.SHIELD_Testing_ScenarioRunResult {
+	type scenarioInput struct{}
+	type scenarioOutput struct {
+		ansi string
+		rgb  string
+	}
+
+	scenario := shield.SHIELD_Testing_ScenarioCreate(
+		"scenario_terminal_color_factories",
+		"validates that color generation factories produce mathematically correct terminal escape sequences",
+		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_factory_ansi16",
+				scenarioInput{},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.ansi == expected.ansi
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.ansi)
+					},
+					scenarioOutput{
+						ansi: "\033[31m",
+					},
+				),
+			),
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_factory_truecolor",
+				scenarioInput{},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.rgb == expected.rgb
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.rgb)
+					},
+					scenarioOutput{
+						rgb: "\033[38;2;231;76;60m",
+					},
+				),
+			),
+		},
+		func(input scenarioInput) (output scenarioOutput, error error) {
+			ansiGen := splash.SPLASH_Rendering_TerminalANSI16(31)
+
+			rgbGen := splash.SPLASH_Rendering_TerminalTrueColor(231, 76, 60)
+
+			return scenarioOutput{
+				ansi: ansiGen,
+				rgb:  rgbGen,
+			}, nil
 		},
 	)
 
