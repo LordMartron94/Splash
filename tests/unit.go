@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"shield"
 	"splash"
 )
@@ -14,6 +15,7 @@ func init() {
 		func(_ struct{}, execCtx shield.SHIELD_Testing_ExecutionContext) []shield.SHIELD_Testing_ScenarioRunResult {
 			return []shield.SHIELD_Testing_ScenarioRunResult{
 				runBasicRenderScenario(execCtx),
+				runComplexRenderScenario(execCtx),
 			}
 		},
 		"SPLASH", "Terminal",
@@ -32,14 +34,14 @@ func runBasicRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shie
 
 	const testContent = "this is some test content"
 
-	scenario := shield.SHIELD_Testing_ScenarioCreate[scenarioInput, scenarioOutput](
+	scenario := shield.SHIELD_Testing_ScenarioCreate(
 		"scenario_basic_render",
 		"validates basic splash terminal rendering functionality",
 		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
-			shield.SHIELD_Testing_GuardCreate[scenarioInput, scenarioOutput](
+			shield.SHIELD_Testing_GuardCreate(
 				"guard_colorless_rendering",
 				scenarioInput{testContent: testContent},
-				shield.SHIELD_Testing_GuardPolicyMustEqual[scenarioOutput](
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
 					func(actual, expected scenarioOutput) bool {
 						return actual.renderedContent == expected.renderedContent
 					},
@@ -53,8 +55,91 @@ func runBasicRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shie
 			),
 		},
 		func(input scenarioInput) (output scenarioOutput, error error) {
-			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(splash.SPLASH_Rendering_TerminalColorModeNone)
+			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(splash.SPLASH_Rendering_TerminalColorModeNone, nil)
 			splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, input.testContent)
+			rendered := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
+
+			return scenarioOutput{
+				renderedContent: rendered,
+			}, nil
+		},
+	)
+
+	return shield.SHIELD_Testing_OperationRunScenario(
+		scenario,
+		execCtx,
+		standardRunCfg,
+	)
+}
+
+const (
+	intentCritical = iota
+	intentCount
+)
+
+func runComplexRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shield.SHIELD_Testing_ScenarioRunResult {
+	type scenarioInput struct {
+		testContent string
+		colorIntent int
+		colorMode   splash.SPLASH_Rendering_TerminalColorMode
+	}
+	type scenarioOutput struct {
+		renderedContent string
+	}
+
+	const testContent = "system failure"
+
+	scenario := shield.SHIELD_Testing_ScenarioCreate(
+		"scenario_complex_render",
+		"validates more complex splash terminal rendering functionality",
+		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_critical_rendering",
+				scenarioInput{
+					testContent: testContent,
+					colorIntent: intentCritical,
+					colorMode:   splash.SPLASH_Rendering_TerminalColorModeAnsi16,
+				},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.renderedContent == expected.renderedContent
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.renderedContent)
+					},
+					scenarioOutput{
+						renderedContent: "\033[31m" + testContent + "\033[0m",
+					},
+				),
+			),
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_critical_rendering_colorless",
+				scenarioInput{
+					testContent: testContent,
+					colorIntent: intentCritical,
+					colorMode:   splash.SPLASH_Rendering_TerminalColorModeNone,
+				},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.renderedContent == expected.renderedContent
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.renderedContent)
+					},
+					scenarioOutput{
+						renderedContent: testContent,
+					},
+				),
+			),
+		},
+		func(input scenarioInput) (output scenarioOutput, error error) {
+			paletteBuilder := splash.SPLASH_Rendering_TerminalPaletteBuilderCreate(intentCount)
+			paletteBuilder.Register(intentCritical, "\033[31m", "\033[38;2;231;76;60m") // key, ansi16, trueColor
+
+			palette := paletteBuilder.Build()
+
+			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(input.colorMode, palette)
+			splash.SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer, input.testContent, intentCritical)
 			rendered := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
 
 			return scenarioOutput{
