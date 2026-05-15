@@ -31,6 +31,10 @@ func SPLASH_Rendering_TerminalRendererBufferColoredContent(renderer *SPLASH_Rend
 	internal.TerminalRendererBufferColoredContent(renderer, content, colorKey)
 }
 
+func SPLASH_Rendering_TerminalRendererReset(renderer *SPLASH_Rendering_TerminalRenderer) {
+	internal.TerminalRendererReset(renderer)
+}
+
 func SPLASH_Rendering_TerminalRendererRender(renderer *SPLASH_Rendering_TerminalRenderer) string {
 	return internal.TerminalRendererRender(renderer)
 }

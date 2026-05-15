@@ -135,6 +135,10 @@ func TerminalRendererBufferColoredContent(renderer *TerminalRenderer, content st
 	renderer.buffer.Write(renderer.ansiReset)
 }
 
+func TerminalRendererReset(renderer *TerminalRenderer) {
+	renderer.buffer.Reset()
+}
+
 func TerminalRendererRender(renderer *TerminalRenderer) string {
 	content := renderer.buffer.String()
 
