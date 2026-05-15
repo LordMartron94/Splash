@@ -83,6 +83,8 @@ type TerminalRenderer struct {
 	colorAmount   int
 	loadedPalette [][]byte
 	ansiReset     []byte
+
+	pendingIndent bool
 }
 
 func TerminalRendererCreate(colorMode TerminalColorMode, palette *TerminalPalette) *TerminalRenderer {
@@ -93,6 +95,7 @@ func TerminalRendererCreate(colorMode TerminalColorMode, palette *TerminalPalett
 		colorAmount:   0,
 		loadedPalette: make([][]byte, 0),
 		ansiReset:     make([]byte, 0),
+		pendingIndent: true,
 	}
 
 	if palette == nil {
@@ -140,19 +143,14 @@ func TerminalRendererDedent(renderer *TerminalRenderer) {
 	renderer.indentLevel--
 }
 
-func TerminalRendererBufferContent(renderer *TerminalRenderer, content string) {
-	renderer.buffer.WriteString(content)
+func TerminalRendererBufferLineBreak(renderer *TerminalRenderer) {
+	renderer.buffer.WriteRune('\n')
+	renderer.pendingIndent = true
 }
 
-func TerminalRendererBufferLine(renderer *TerminalRenderer, line string) {
-	numberOfSpaces := renderer.indentLevel * renderer.indentWidth
-
-	for i := 0; i < numberOfSpaces; i++ {
-		renderer.buffer.WriteRune(' ')
-	}
-
-	renderer.buffer.WriteString(line)
-	renderer.buffer.WriteRune('\n')
+func TerminalRendererBufferContent(renderer *TerminalRenderer, content string) {
+	terminalRendererHandlerIndent(renderer)
+	renderer.buffer.WriteString(content)
 }
 
 func TerminalRendererBufferColoredContent(renderer *TerminalRenderer, content string, colorKey int) {
@@ -161,6 +159,8 @@ func TerminalRendererBufferColoredContent(renderer *TerminalRenderer, content st
 	}
 
 	colorBytes := renderer.loadedPalette[colorKey]
+
+	terminalRendererHandlerIndent(renderer)
 
 	renderer.buffer.Write(colorBytes)
 	renderer.buffer.WriteString(content)
@@ -177,4 +177,16 @@ func TerminalRendererRender(renderer *TerminalRenderer) string {
 	renderer.buffer.Reset()
 
 	return content
+}
+
+func terminalRendererHandlerIndent(renderer *TerminalRenderer) {
+	if renderer.pendingIndent {
+		numberOfSpaces := renderer.indentLevel * renderer.indentWidth
+
+		for i := 0; i < numberOfSpaces; i++ {
+			renderer.buffer.WriteRune(' ')
+		}
+
+		renderer.pendingIndent = false
+	}
 }

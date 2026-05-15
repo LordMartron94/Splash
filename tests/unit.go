@@ -377,9 +377,6 @@ func runIndentationLifecycleScenario(execCtx shield.SHIELD_Testing_ExecutionCont
 		renderedContent string
 	}
 
-	// "root\n  nested\n    deep\nroot2\n  inline_suffix"
-	// "root\n  nested\n    deep\nroot2\ninline_suffix"
-
 	scenario := shield.SHIELD_Testing_ScenarioCreate(
 		"scenario_indentation_lifecycle",
 		"validates stateful indentation, floor boundaries, and the distinction between line and inline buffering",
@@ -410,7 +407,7 @@ func runIndentationLifecycleScenario(execCtx shield.SHIELD_Testing_ExecutionCont
 						return fmt.Sprintf("%q", output.renderedContent)
 					},
 					scenarioOutput{
-						renderedContent: "root\n  nested\n    deep\nroot2\ninline_suffix",
+						renderedContent: "root\n  nested\n    deep\nroot2\n  inline_suffix",
 					},
 				),
 			),
@@ -451,7 +448,8 @@ func runIndentationLifecycleScenario(execCtx shield.SHIELD_Testing_ExecutionCont
 				case opDedent:
 					splash.SPLASH_Rendering_TerminalRendererDedent(renderer)
 				case opLine:
-					splash.SPLASH_Rendering_TerminalRendererBufferLine(renderer, act.text)
+					splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, act.text)
+					splash.SPLASH_Rendering_TerminalRendererBufferLineBreak(renderer)
 				case opInline:
 					splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, act.text)
 				}
