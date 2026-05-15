@@ -76,7 +76,9 @@ func (b *TerminalPaletteBuilder) Build() *TerminalPalette {
 const ansiResetTemplate = "\033[0m"
 
 type TerminalRenderer struct {
-	buffer *strings.Builder
+	buffer      *strings.Builder
+	indentWidth int
+	indentLevel int
 
 	colorAmount   int
 	loadedPalette [][]byte
@@ -84,13 +86,17 @@ type TerminalRenderer struct {
 }
 
 func TerminalRendererCreate(colorMode TerminalColorMode, palette *TerminalPalette) *TerminalRenderer {
+	renderer := &TerminalRenderer{
+		indentWidth:   0,
+		indentLevel:   0,
+		buffer:        &strings.Builder{},
+		colorAmount:   0,
+		loadedPalette: make([][]byte, 0),
+		ansiReset:     make([]byte, 0),
+	}
+
 	if palette == nil {
-		return &TerminalRenderer{
-			buffer:        &strings.Builder{},
-			colorAmount:   0,
-			loadedPalette: make([][]byte, 0),
-			ansiReset:     make([]byte, 0),
-		}
+		return renderer
 	}
 
 	maxColors := len(palette.ansi16)
@@ -111,16 +117,42 @@ func TerminalRendererCreate(colorMode TerminalColorMode, palette *TerminalPalett
 		panic(fmt.Errorf("unknown/unsupported color mode: %v", colorMode))
 	}
 
-	return &TerminalRenderer{
-		buffer:        &strings.Builder{},
-		colorAmount:   maxColors,
-		loadedPalette: loadedPalette,
-		ansiReset:     ansiReset,
+	renderer.colorAmount = maxColors
+	renderer.loadedPalette = loadedPalette
+	renderer.ansiReset = ansiReset
+
+	return renderer
+}
+
+func TerminalRendererSetIndentWidth(renderer *TerminalRenderer, indentWidth int) {
+	renderer.indentWidth = indentWidth
+}
+
+func TerminalRendererIndent(renderer *TerminalRenderer) {
+	renderer.indentLevel++
+}
+
+func TerminalRendererDedent(renderer *TerminalRenderer) {
+	if renderer.indentLevel == 0 {
+		return
 	}
+
+	renderer.indentLevel--
 }
 
 func TerminalRendererBufferContent(renderer *TerminalRenderer, content string) {
 	renderer.buffer.WriteString(content)
+}
+
+func TerminalRendererBufferLine(renderer *TerminalRenderer, line string) {
+	numberOfSpaces := renderer.indentLevel * renderer.indentWidth
+
+	for i := 0; i < numberOfSpaces; i++ {
+		renderer.buffer.WriteRune(' ')
+	}
+
+	renderer.buffer.WriteString(line)
+	renderer.buffer.WriteRune('\n')
 }
 
 func TerminalRendererBufferColoredContent(renderer *TerminalRenderer, content string, colorKey int) {

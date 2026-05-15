@@ -19,6 +19,7 @@ func init() {
 				runInterleavedRenderScenario(execCtx),
 				runPanicBoundaryScenario(execCtx),
 				runColorFactoryScenario(execCtx),
+				runIndentationLifecycleScenario(execCtx),
 			}
 		},
 		"SPLASH", "Terminal",
@@ -342,6 +343,124 @@ func runColorFactoryScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shi
 			return scenarioOutput{
 				ansi: ansiGen,
 				rgb:  rgbGen,
+			}, nil
+		},
+	)
+
+	return shield.SHIELD_Testing_OperationRunScenario(
+		scenario,
+		execCtx,
+		standardRunCfg,
+	)
+}
+
+type renderOp string
+
+const (
+	opIndent renderOp = "INDENT"
+	opDedent renderOp = "DEDENT"
+	opLine   renderOp = "LINE"
+	opInline renderOp = "INLINE"
+)
+
+type renderAction struct {
+	op   renderOp
+	text string
+}
+
+func runIndentationLifecycleScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shield.SHIELD_Testing_ScenarioRunResult {
+	type scenarioInput struct {
+		indentWidth int
+		actions     []renderAction
+	}
+	type scenarioOutput struct {
+		renderedContent string
+	}
+
+	// "root\n  nested\n    deep\nroot2\n  inline_suffix"
+	// "root\n  nested\n    deep\nroot2\ninline_suffix"
+
+	scenario := shield.SHIELD_Testing_ScenarioCreate(
+		"scenario_indentation_lifecycle",
+		"validates stateful indentation, floor boundaries, and the distinction between line and inline buffering",
+		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_indent_structure",
+				scenarioInput{
+					indentWidth: 2,
+					actions: []renderAction{
+						{op: opLine, text: "root"},
+						{op: opIndent},
+						{op: opLine, text: "nested"},
+						{op: opIndent},
+						{op: opLine, text: "deep"},
+						{op: opDedent},
+						{op: opDedent},
+						{op: opDedent}, // The over-dedent
+						{op: opLine, text: "root2"},
+						{op: opIndent},
+						{op: opInline, text: "inline_suffix"},
+					},
+				},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.renderedContent == expected.renderedContent
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.renderedContent)
+					},
+					scenarioOutput{
+						renderedContent: "root\n  nested\n    deep\nroot2\ninline_suffix",
+					},
+				),
+			),
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_indent_floor_boundary",
+				scenarioInput{
+					indentWidth: 4,
+					actions: []renderAction{
+						{op: opIndent},
+						{op: opDedent},
+						{op: opDedent},
+						{op: opDedent},
+						{op: opLine, text: "clamped_to_floor"},
+					},
+				},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.renderedContent == expected.renderedContent
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.renderedContent)
+					},
+					scenarioOutput{
+						renderedContent: "clamped_to_floor\n",
+					},
+				),
+			),
+		},
+		func(input scenarioInput) (output scenarioOutput, error error) {
+			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(splash.SPLASH_Rendering_TerminalColorModeNone, nil)
+
+			splash.SPLASH_Rendering_TerminalRendererSetIndentWidth(renderer, input.indentWidth)
+
+			for _, act := range input.actions {
+				switch act.op {
+				case opIndent:
+					splash.SPLASH_Rendering_TerminalRendererIndent(renderer)
+				case opDedent:
+					splash.SPLASH_Rendering_TerminalRendererDedent(renderer)
+				case opLine:
+					splash.SPLASH_Rendering_TerminalRendererBufferLine(renderer, act.text)
+				case opInline:
+					splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, act.text)
+				}
+			}
+
+			rendered := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
+
+			return scenarioOutput{
+				renderedContent: rendered,
 			}, nil
 		},
 	)

@@ -113,6 +113,18 @@ func SPLASH_Rendering_TerminalRendererCreate(colorMode SPLASH_Rendering_Terminal
 	return internal.TerminalRendererCreate(colorMode, palette)
 }
 
+func SPLASH_Rendering_TerminalRendererSetIndentWidth(renderer *SPLASH_Rendering_TerminalRenderer, indentWidth int) {
+	internal.TerminalRendererSetIndentWidth(renderer, indentWidth)
+}
+
+func SPLASH_Rendering_TerminalRendererIndent(renderer *SPLASH_Rendering_TerminalRenderer) {
+	internal.TerminalRendererIndent(renderer)
+}
+
+func SPLASH_Rendering_TerminalRendererDedent(renderer *SPLASH_Rendering_TerminalRenderer) {
+	internal.TerminalRendererDedent(renderer)
+}
+
 /*
 SPLASH_Rendering_TerminalRendererBufferContent appends unstyled `content` to the renderer buffer.
 
@@ -121,6 +133,10 @@ Mutates `renderer`'s internal buffer.
 */
 func SPLASH_Rendering_TerminalRendererBufferContent(renderer *SPLASH_Rendering_TerminalRenderer, content string) {
 	internal.TerminalRendererBufferContent(renderer, content)
+}
+
+func SPLASH_Rendering_TerminalRendererBufferLine(renderer *SPLASH_Rendering_TerminalRenderer, line string) {
+	internal.TerminalRendererBufferLine(renderer, line)
 }
 
 /*
