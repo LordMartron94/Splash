@@ -136,5 +136,9 @@ func TerminalRendererBufferColoredContent(renderer *TerminalRenderer, content st
 }
 
 func TerminalRendererRender(renderer *TerminalRenderer) string {
-	return renderer.buffer.String()
+	content := renderer.buffer.String()
+
+	renderer.buffer.Reset()
+
+	return content
 }

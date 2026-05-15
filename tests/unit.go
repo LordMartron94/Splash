@@ -29,38 +29,59 @@ func runBasicRenderScenario(execCtx shield.SHIELD_Testing_ExecutionContext) shie
 		testContent string
 	}
 	type scenarioOutput struct {
-		renderedContent string
+		initialRender string
+		flushedRender string
 	}
 
 	const testContent = "this is some test content"
 
 	scenario := shield.SHIELD_Testing_ScenarioCreate(
 		"scenario_basic_render",
-		"validates basic splash terminal rendering functionality",
+		"validates basic splash terminal rendering functionality and buffer flushing",
 		[]shield.SHIELD_Testing_Guard[scenarioInput, scenarioOutput]{
 			shield.SHIELD_Testing_GuardCreate(
 				"guard_colorless_rendering",
 				scenarioInput{testContent: testContent},
 				shield.SHIELD_Testing_GuardPolicyMustEqual(
 					func(actual, expected scenarioOutput) bool {
-						return actual.renderedContent == expected.renderedContent
+						return actual.initialRender == expected.initialRender
 					},
 					func(output scenarioOutput) string {
-						return output.renderedContent
+						return fmt.Sprintf("%q", output.initialRender)
 					},
 					scenarioOutput{
-						renderedContent: testContent,
+						initialRender: testContent,
+					},
+				),
+			),
+			shield.SHIELD_Testing_GuardCreate(
+				"guard_buffer_flush",
+				scenarioInput{testContent: testContent},
+				shield.SHIELD_Testing_GuardPolicyMustEqual(
+					func(actual, expected scenarioOutput) bool {
+						return actual.flushedRender == expected.flushedRender
+					},
+					func(output scenarioOutput) string {
+						return fmt.Sprintf("%q", output.flushedRender)
+					},
+					scenarioOutput{
+						flushedRender: "fresh content",
 					},
 				),
 			),
 		},
 		func(input scenarioInput) (output scenarioOutput, error error) {
 			renderer := splash.SPLASH_Rendering_TerminalRendererCreate(splash.SPLASH_Rendering_TerminalColorModeNone, nil)
+
 			splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, input.testContent)
-			rendered := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
+			first := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
+
+			splash.SPLASH_Rendering_TerminalRendererBufferContent(renderer, "fresh content")
+			second := splash.SPLASH_Rendering_TerminalRendererRender(renderer)
 
 			return scenarioOutput{
-				renderedContent: rendered,
+				initialRender: first,
+				flushedRender: second,
 			}, nil
 		},
 	)
